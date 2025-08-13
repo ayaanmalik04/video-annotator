@@ -1,0 +1,283 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Video Annotator — 7 Binary Flags (with Endpoint)</title>
+  <style>
+    :root { --pad: 16px; --radius: 14px; }
+    html, body { height: 100%; margin: 0; font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial; background: #0b0c10; color: #e8eef5; }
+    .wrap { max-width: 1100px; margin: 0 auto; padding: var(--pad); }
+    header { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 10px; }
+    .title { font-weight: 700; letter-spacing: .2px; font-size: 18px; opacity: .9; }
+    .progress { font-variant-numeric: tabular-nums; opacity: .7; }
+    .player { background: #12141a; border-radius: var(--radius); padding: var(--pad); box-shadow: 0 10px 40px rgba(0,0,0,.4); }
+    video { width: 100%; border-radius: 10px; background: #000; }
+    .panel { margin-top: 12px; display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 10px; }
+    .flag { background: #151923; border: 1px solid #212a3a; border-radius: 12px; padding: 12px; display: flex; align-items: center; gap: 10px; }
+    .flag input { transform: scale(1.2); }
+    .flag kbd { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace; background: #0f1320; border: 1px solid #2b3449; padding: 2px 6px; border-radius: 6px; font-size: 12px; opacity: .9; }
+    .actions { display: flex; gap: 10px; margin-top: 14px; flex-wrap: wrap; }
+    .btn { cursor: pointer; border: 1px solid #2b3449; background: #151a24; color: #e8eef5; padding: 10px 14px; border-radius: 12px; font-weight: 600; }
+    .btn.primary { background: #2d7cff; border-color: #2d7cff; color: #fff; }
+    .btn.ghost { background: transparent; }
+    .btn:disabled { opacity: .5; cursor: not-allowed; }
+    .status { margin-top: 8px; opacity: .7; font-size: 13px; }
+    .topbar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .pill { background: #121722; border: 1px solid #263045; border-radius: 999px; padding: 4px 10px; font-size: 12px; opacity: .85; }
+    .toast { position: fixed; right: 14px; bottom: 14px; background: #101521; border: 1px solid #2b3449; padding: 10px 12px; border-radius: 10px; opacity: 0; transform: translateY(6px); transition: all .25s ease; }
+    .toast.show { opacity: 1; transform: translateY(0); }
+    .help { background: #0f1420; border: 1px solid #263045; border-radius: 12px; padding: 12px; margin-top: 10px; font-size: 14px; opacity: .85; }
+    .muted { opacity: .65; }
+    .small { font-size: 12px; }
+    .hidden { display: none !important; }
+    .kbd { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace; background: #0f1320; border: 1px solid #2b3449; padding: 2px 6px; border-radius: 6px; font-size: 12px; }
+    .hr { height: 1px; background: #24304a; margin: 14px 0; border: 0; }
+    .admin { background: #0f1420; border: 1px dashed #3a4660; padding: 12px; border-radius: 12px; margin-top: 16px; }
+    textarea, input, select { width: 100%; box-sizing: border-box; background: #0c111b; color: #e8eef5; border: 1px solid #2b3449; border-radius: 10px; padding: 8px 10px; }
+    label { font-size: 13px; opacity: .8; }
+    .grid { display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div class="topbar">
+        <div class="title">Video Annotator — 7 Binary Flags (with Endpoint)</div>
+        <div id="userPill" class="pill"></div>
+        <div id="seedPill" class="pill muted"></div>
+      </div>
+      <div class="progress" id="progress">0 / 0</div>
+    </header>
+
+    <div class="player">
+      <video id="vid" controls preload="auto"></video>
+      <div class="panel" id="panel"></div>
+      <div class="actions">
+        <button class="btn" id="replayBtn" title="Replay (R)">Replay</button>
+        <button class="btn ghost" id="allFalseBtn" title="Mark all False (0 / N)">All False</button>
+        <button class="btn ghost" id="allTrueBtn" title="Mark all True (Y)">All True</button>
+        <span class="muted small" id="timeInfo"></span>
+        <span style="flex:1 1 auto"></span>
+        <button class="btn" id="backBtn" title="Back (B / ←)">Back</button>
+        <button class="btn primary" id="saveNextBtn" title="Save & Next (Enter)">Save & Next</button>
+      </div>
+      <div class="status" id="status"></div>
+      <div class="help">
+        <div><b>Keyboard:</b> <span class="kbd">Space</span> play/pause, <span class="kbd">1..7</span> toggle flags, <span class="kbd">Enter</span> save & next, <span class="kbd">B</span>/<span class="kbd">←</span> back, <span class="kbd">R</span> replay, <span class="kbd">0</span>/<span class="kbd">N</span> all false, <span class="kbd">Y</span> all true.</div>
+      </div>
+    </div>
+
+    <div id="admin" class="admin hidden">
+      <h3>Admin — Generate Manifests</h3>
+      <p class="muted small">Open this page with <span class="kbd">#admin</span> at the end of the URL to see this panel. Nothing is uploaded — generation happens locally in your browser.</p>
+      <div class="grid">
+        <div>
+          <label>Annotator IDs (comma‑separated)</label>
+          <input id="adminAnnotators" value="ann1,ann2,ann3,ann4,ann5" />
+        </div>
+        <div>
+          <label>Shuffle seed (integer)</label>
+          <input id="adminSeed" type="number" value="42" />
+        </div>
+      </div>
+      <div>
+        <label>Labels (one per line)</label>
+        <textarea id="adminLabels" rows="7">object_permanence
+non_interpenetration
+gravity_consistency
+temporal_continuity
+contact_causality
+rigid_shape_consistency
+instruction_following</textarea>
+      </div>
+      <div>
+        <label>Video URLs (one per line). Optional "id,url" CSV per line.</label>
+        <textarea id="adminUrls" rows="10" placeholder="https://cdn.example.com/vid001.mp4
+https://cdn.example.com/vid002.mp4"></textarea>
+      </div>
+      <div class="actions">
+        <button class="btn" id="genBtn">Generate & Download manifests</button>
+      </div>
+      <div class="status small" id="adminStatus"></div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast">Saved</div>
+
+  <script>
+    const qs = (s, el=document) => el.querySelector(s);
+    const sleep = (ms) => new Promise(r => setTimeout(r, ms));
+    const fmtTime = (s) => `${Math.floor(s).toString().padStart(2,'0')}:${Math.round((s%60)).toString().padStart(2,'0')}`;
+    function mulberry32(a){return function(){var t=a+=0x6D2B79F5;t=Math.imul(t^t>>>15,t|1);t^=t+Math.imul(t^t>>>7,t|61);return ((t^t>>>14)>>>0)/4294967296}}
+    function shuffleSeeded(arr, seed){const rng = mulberry32(seed|0); const out = arr.slice(); for(let i=out.length-1;i>0;i--){const j = Math.floor(rng()* (i+1)); [out[i], out[j]] = [out[j], out[i]];} return out;}
+    function csvEscape(val){ if(val==null) return ''; const s = String(val); return /[,\"]/.test(s) ? '\"'+s.replace(/\"/g,'\"\"')+'\"' : s; }
+    function saveBlob(name, blob){ const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; a.click(); setTimeout(()=>URL.revokeObjectURL(a.href), 2000); }
+    function showToast(msg){ const t = qs('#toast'); t.textContent = msg; t.classList.add('show'); setTimeout(()=> t.classList.remove('show'), 1200); }
+
+    const state = { manifest: null, user: null, seed: null, labels: [], videos: [], idx: 0, startedAt: null, storeKey: null, results: [] };
+
+    function loadFromStorage(){ const raw = localStorage.getItem(state.storeKey); if(!raw) return; try { const saved = JSON.parse(raw); if(Array.isArray(saved)) state.results = saved; } catch {} }
+    function persist(){ localStorage.setItem(state.storeKey, JSON.stringify(state.results)); }
+
+    function buildFlags(){
+      const panel = qs('#panel'); panel.innerHTML = '';
+      state.labels.forEach((label, i)=>{
+        const id = `flag_${i}`;
+        const el = document.createElement('label'); el.className = 'flag'; el.htmlFor = id;
+        const cb = document.createElement('input'); cb.type='checkbox'; cb.id = id; cb.dataset.idx = i; cb.addEventListener('change', ()=>{});
+        const k = document.createElement('kbd'); k.textContent = (i+1);
+        const span = document.createElement('span'); span.textContent = label;
+        el.appendChild(cb); el.appendChild(k); el.appendChild(span);
+        panel.appendChild(el);
+      });
+    }
+
+    function render(){
+      qs('#progress').textContent = `${Math.min(state.idx+1, state.videos.length)} / ${state.videos.length}`;
+      qs('#userPill').textContent = state.user ? `User: ${state.user}` : '';
+      qs('#seedPill').textContent = state.seed != null ? `Seed: ${state.seed}` : '';
+
+      const v = qs('#vid');
+      const cur = state.videos[state.idx];
+      v.src = cur ? cur.url : '';
+      v.currentTime = 0; v.playbackRate = 1.0; v.pause();
+      qs('#status').textContent = cur ? `Video ID: ${cur.id} • ${cur.url}` : '';
+
+      const r = state.results.find(x=>x.id===cur.id) || { id: cur.id };
+      state.labels.forEach((label, i)=>{ const cb = document.getElementById(`flag_${i}`); cb.checked = !!r[label]; });
+
+      const nxt = state.videos[state.idx+1];
+      if(nxt){ const pre = document.createElement('video'); pre.src = nxt.url; pre.preload='auto'; pre.muted=true; pre.style.display='none'; document.body.appendChild(pre); setTimeout(()=>pre.remove(), 5000); }
+
+      state.startedAt = new Date().toISOString();
+      qs('#timeInfo').textContent = '';
+    }
+
+    function saveCurrent(){
+      const postEp = new URLSearchParams(location.search).get('ep') || null;
+      const cur = state.videos[state.idx]; if(!cur) return;
+      const rec = { id: cur.id, url: cur.url, user: state.user, started_at: state.startedAt, submitted_at: new Date().toISOString() };
+      state.labels.forEach((label, i)=>{ rec[label] = document.getElementById(`flag_${i}`).checked; });
+      const i = state.results.findIndex(x=>x.id===cur.id);
+      if(i>=0) state.results[i] = rec; else state.results.push(rec);
+      persist(); showToast('Saved');
+      if(postEp){
+        try {
+          fetch(postEp, {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(rec)}).catch(()=>{});
+        } catch(e) {} 
+      }
+      const v = qs('#vid'); qs('#timeInfo').textContent = `watched ${fmtTime(v.currentTime)} / ${fmtTime(v.duration||0)}`;
+    }
+
+    function next(){ if(state.idx < state.videos.length-1){ state.idx++; render(); } }
+    function back(){ if(state.idx > 0){ state.idx--; render(); } }
+    function allFalse(){ state.labels.forEach((_, i)=> document.getElementById(`flag_${i}`).checked = false ); }
+    function allTrue(){ state.labels.forEach((_, i)=> document.getElementById(`flag_${i}`).checked = true ); }
+
+    function exportCSV(){
+      const headers = ['id','url','user','started_at','submitted_at', ...state.labels];
+      const rows = [headers.join(',')];
+      const orderMap = new Map(state.videos.map((v, i)=>[v.id, i]));
+      const sorted = state.results.slice().sort((a,b)=> (orderMap.get(a.id)||0)-(orderMap.get(b.id)||0));
+      for(const r of sorted){ rows.push(headers.map(h=> csvEscape(r[h])).join(',')); }
+      const blob = new Blob([rows.join('\\n')], {type: 'text/csv;charset=utf-8'});
+      saveBlob(`${state.user||'annotations'}.csv`, blob);
+    }
+
+    document.addEventListener('keydown', (e)=>{
+      const v = qs('#vid');
+      if(['INPUT','TEXTAREA'].includes(document.activeElement.tagName)) return;
+      if(e.code === 'Space'){ e.preventDefault(); if(v.paused) v.play(); else v.pause(); }
+      if(e.key === 'Enter'){ e.preventDefault(); saveCurrent(); next(); }
+      if(e.key === 'r' || e.key === 'R'){ e.preventDefault(); v.currentTime = 0; }
+      if(e.key === 'b' || e.key === 'B' || e.key === 'ArrowLeft'){ e.preventDefault(); back(); }
+      if(e.key === 'y' || e.key === 'Y'){ allTrue(); }
+      if(e.key === 'n' || e.key === 'N' || e.key === '0'){ allFalse(); }
+      const idx = parseInt(e.key,10);
+      if(idx>=1 && idx<=7){ e.preventDefault(); const cb = document.getElementById(`flag_${idx-1}`); if(cb){ cb.checked = !cb.checked; } }
+    });
+
+    document.getElementById('saveNextBtn').addEventListener('click', ()=>{ saveCurrent(); next(); });
+    document.getElementById('backBtn').addEventListener('click', ()=> back());
+    document.getElementById('replayBtn').addEventListener('click', ()=>{ const v = qs('#vid'); v.currentTime = 0; v.play(); });
+    document.getElementById('allFalseBtn').addEventListener('click', ()=> allFalse());
+    document.getElementById('allTrueBtn').addEventListener('click', ()=> allTrue());
+
+    async function boot(){
+      if(location.hash.includes('admin')) document.getElementById('admin').classList.remove('hidden');
+      const urlParams = new URLSearchParams(location.search);
+      const manifestUrl = urlParams.get('manifest') || 'manifest.json';
+      const userParam = urlParams.get('u') || '';
+      try {
+        const res = await fetch(manifestUrl, { cache: 'no-store' });
+        if(!res.ok) throw new Error('Manifest fetch failed');
+        const m = await res.json();
+        state.manifest = manifestUrl;
+        state.user = userParam || m.user || '';
+        state.seed = m.seed ?? null;
+        const labels = Array.isArray(m.labels) ? m.labels : [
+          'object_permanence','non_interpenetration','gravity_consistency','temporal_continuity','contact_causality','rigid_shape_consistency','instruction_following'
+        ];
+        state.labels = labels;
+        let vids = Array.isArray(m.videos) ? m.videos : [];
+        vids = vids.map((v,i)=> typeof v === 'string' ? { id: `vid_${i+1}`, url: v } : v);
+        if(typeof m.seed === 'number'){ vids = shuffleSeeded(vids, m.seed); }
+        state.videos = vids;
+        state.storeKey = `annots:${state.user||'anon'}:${manifestUrl}`;
+        loadFromStorage();
+        buildFlags();
+        render();
+      } catch (err){
+        document.getElementById('status').textContent = `Error loading manifest: ${err.message}. Provide ?manifest=URL or place manifest.json next to this file.`;
+        console.error(err);
+      }
+    }
+    boot();
+
+    function parseUrls(raw){
+      return raw.split(/\n+/).map(l=>l.trim()).filter(Boolean).map((line,i)=>{
+        if(line.includes(',')){
+          const [id,url] = line.split(',');
+          return { id: id.trim(), url: url.trim() };
+        } else {
+          try { const u = new URL(line.trim()); const name = u.pathname.split('/').pop() || `vid_${i+1}`; return { id: name.replace(/\.[^.]+$/, ''), url: line.trim() }; }
+          catch { return { id: `vid_${i+1}`, url: line.trim() }; }
+        }
+      });
+    }
+    function chunkEvenRandom(items, n, seed){
+      const shuffled = shuffleSeeded(items, seed);
+      const size = Math.floor(items.length / n);
+      const remainder = items.length % n;
+      const chunks = [];
+      let idx = 0;
+      for(let i=0;i<n;i++){
+        const extra = i < remainder ? 1 : 0;
+        const count = size + extra;
+        chunks.push(shuffled.slice(idx, idx+count));
+        idx += count;
+      }
+      return chunks;
+    }
+    function downloadManifests(){
+      const annotators = document.getElementById('adminAnnotators').value.split(',').map(s=>s.trim()).filter(Boolean);
+      const seed = parseInt(document.getElementById('adminSeed').value,10) || 42;
+      const labels = document.getElementById('adminLabels').value.split(/\n+/).map(s=>s.trim()).filter(Boolean);
+      const vids = parseUrls(document.getElementById('adminUrls').value);
+      if(annotators.length===0 || vids.length===0){ document.getElementById('adminStatus').textContent = 'Please provide annotator IDs and video URLs.'; return; }
+      const parts = chunkEvenRandom(vids, annotators.length, seed);
+      parts.forEach((videos, i)=>{
+        const m = { user: annotators[i], seed, labels, videos };
+        const blob = new Blob([JSON.stringify(m, null, 2)], {type:'application/json'});
+        const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `manifest_${annotators[i]||('ann'+(i+1))}.json`; a.click();
+        setTimeout(()=>URL.revokeObjectURL(a.href), 2000);
+      });
+      document.getElementById('adminStatus').textContent = `Generated ${annotators.length} manifests with seed ${seed}.`;
+    }
+    document.getElementById('genBtn').addEventListener('click', downloadManifests);
+
+    document.body.insertAdjacentHTML('beforeend', `<div style="margin-top:18px" class="muted small">Need help? Open <code>${location.pathname.split('/').pop()}#admin</code> to generate per‑user manifests.</div>`);
+  </script>
+</body>
+</html>

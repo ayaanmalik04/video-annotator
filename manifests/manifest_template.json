@@ -1,0 +1,23 @@
+{
+  "user": "p1",
+  "seed": 42,
+  "labels": [
+    "object_permanence",
+    "non_interpenetration",
+    "gravity_consistency",
+    "temporal_continuity",
+    "contact_causality",
+    "rigid_shape_consistency",
+    "instruction_following"
+  ],
+  "videos": [
+    {
+      "id": "001",
+      "url": "https://your-bucket/path/001.mp4"
+    },
+    {
+      "id": "002",
+      "url": "https://your-bucket/path/002.mp4"
+    }
+  ]
+}
