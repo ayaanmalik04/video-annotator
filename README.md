@@ -38,3 +38,4 @@ Each annotator clicks **Export CSV**. Place `p1.csv ... p5.csv` into one folder,
 ## Endpoint streaming (optional)
 Use `annotator_ep.html` and add `?ep=<POST endpoint>` to auto-POST each save (JSON body = one row).
 A quick Google Apps Script receiver is in `scripts/apps_script.gs`.
+# video-annotator
